@@ -1,12 +1,16 @@
+import { t } from './i18n.ts';
 import { deepLSource, deepLTarget, languageName, normalizeDetected } from './languages.ts';
 
 export type ProviderId = 'google' | 'deepl' | 'mymemory';
 
 export const PROVIDERS: Record<ProviderId, string> = {
-  google: 'Google Translate (no key, unofficial)',
-  deepl: 'DeepL (your own key)',
-  mymemory: 'MyMemory (no key, limited per day)',
+  google: t('provider.google'),
+  deepl: t('provider.deepl'),
+  mymemory: t('provider.mymemory'),
 };
+
+/** The service names as the translation window shows them: brand names, never translated. */
+export const PROVIDER_NAMES: Record<ProviderId, string> = { google: 'Google Translate', deepl: 'DeepL', mymemory: 'MyMemory' };
 
 export interface HttpRequest {
   url: string;
@@ -58,9 +62,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function failStatus(status: number, service: string): never {
-  if (status === 429) throw new TranslateError('rate-limited', `${service} says too many requests. Wait a minute and try again.`);
-  if (status === 403 || status === 503) throw new TranslateError('blocked', `${service} refused the request (${status}).`);
-  throw new TranslateError('bad-response', `${service} answered with status ${status}.`);
+  if (status === 429) throw new TranslateError('rate-limited', t('error.tooMany', { service }));
+  if (status === 403 || status === 503) throw new TranslateError('blocked', t('error.refused', { service, status }));
+  throw new TranslateError('bad-response', t('error.status', { service, status }));
 }
 
 const encode = encodeURIComponent;
@@ -157,11 +161,11 @@ async function googleOne(text: string, languages: Languages, http: Http): Promis
   try {
     res = await http({ url: googleUrl(text, languages) });
   } catch {
-    throw new TranslateError('network', 'Could not reach Google Translate. Check your connection.');
+    throw new TranslateError('network', t('error.network', { service: 'Google Translate' }));
   }
   if (res.status !== 200) failStatus(res.status, 'Google Translate');
   const parsed = parseGoogle(res.json);
-  if (!parsed) throw new TranslateError('bad-response', 'Google Translate answered in a format this version does not know. Try another provider.');
+  if (!parsed) throw new TranslateError('bad-response', t('error.formatTry', { service: 'Google Translate' }));
   return parsed;
 }
 
@@ -232,11 +236,11 @@ export function deepL(key: string): Provider {
   return {
     id: 'deepl',
     async translate(texts, { source, target }, http) {
-      if (!key.trim()) throw new TranslateError('auth', 'Add your DeepL key in the settings first.');
+      if (!key.trim()) throw new TranslateError('auth', t('error.deeplNoKey'));
       const to = deepLTarget(target);
-      if (!to) throw new TranslateError('unsupported', `DeepL does not translate into ${languageName(target)}.`);
+      if (!to) throw new TranslateError('unsupported', t('error.deeplTarget', { language: languageName(target) }));
       const from = source === 'auto' ? undefined : deepLSource(source);
-      if (source !== 'auto' && !from) throw new TranslateError('unsupported', `DeepL does not read ${languageName(source)}.`);
+      if (source !== 'auto' && !from) throw new TranslateError('unsupported', t('error.deeplSource', { language: languageName(source) }));
 
       const out: string[] = [];
       let detected: string | undefined;
@@ -250,14 +254,14 @@ export function deepL(key: string): Provider {
             body: JSON.stringify({ text: batch, target_lang: to, ...(from ? { source_lang: from } : {}), preserve_formatting: true }),
           });
         } catch {
-          throw new TranslateError('network', 'Could not reach DeepL. Check your connection.');
+          throw new TranslateError('network', t('error.network', { service: 'DeepL' }));
         }
-        if (res.status === 403) throw new TranslateError('auth', 'DeepL rejected the key. Check it in the settings.');
-        if (res.status === 456) throw new TranslateError('quota', 'Your DeepL quota is used up for this period.');
-        if (res.status === 400) throw new TranslateError('unsupported', 'DeepL could not translate that text between those languages.');
+        if (res.status === 403) throw new TranslateError('auth', t('error.deeplRejected'));
+        if (res.status === 456) throw new TranslateError('quota', t('error.deeplQuota'));
+        if (res.status === 400) throw new TranslateError('unsupported', t('error.deeplPair'));
         if (res.status !== 200) failStatus(res.status, 'DeepL');
         const parsed = parseDeepL(res.json);
-        if (!parsed || parsed.texts.length !== batch.length) throw new TranslateError('bad-response', 'DeepL answered in a format this version does not know.');
+        if (!parsed || parsed.texts.length !== batch.length) throw new TranslateError('bad-response', t('error.format', { service: 'DeepL' }));
         out.push(...parsed.texts);
         detected ??= parsed.detected.find(Boolean);
       }
@@ -279,15 +283,15 @@ export function myMemoryUrl(text: string, { source, target }: Languages, email: 
 /** The translated text, or an error for the quota and language warnings MyMemory sends in place of a translation. */
 export function parseMyMemory(json: unknown, original: string): string {
   if (!isRecord(json) || !isRecord(json.responseData) || typeof json.responseData.translatedText !== 'string') {
-    throw new TranslateError('bad-response', 'MyMemory answered in a format this version does not know.');
+    throw new TranslateError('bad-response', t('error.format', { service: 'MyMemory' }));
   }
   const text = json.responseData.translatedText;
   const status = Number(json.responseStatus);
   if (json.quotaFinished === true || /^MYMEMORY WARNING/i.test(text)) {
-    throw new TranslateError('quota', 'MyMemory’s free daily limit is used up. Add an email in the settings for a larger one, or try again tomorrow.');
+    throw new TranslateError('quota', t('error.myMemoryQuota'));
   }
   if (status === 403 && /DISTINCT LANGUAGES/i.test(text)) return original;
-  if (status !== 200) throw new TranslateError('unsupported', `MyMemory could not translate that: ${text.slice(0, 120)}`);
+  if (status !== 200) throw new TranslateError('unsupported', t('error.myMemoryFailed', { text: text.slice(0, 120) }));
   return text;
 }
 
@@ -303,7 +307,7 @@ export function myMemory(email: string): Provider {
           try {
             res = await http({ url: myMemoryUrl(piece, languages, email) });
           } catch {
-            throw new TranslateError('network', 'Could not reach MyMemory. Check your connection.');
+            throw new TranslateError('network', t('error.network', { service: 'MyMemory' }));
           }
           if (res.status !== 200) failStatus(res.status, 'MyMemory');
           pieces.push(parseMyMemory(res.json, piece));

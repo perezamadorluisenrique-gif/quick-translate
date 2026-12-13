@@ -2,10 +2,11 @@ import { FuzzySuggestModal, MarkdownView, Modal, Notice, Plugin, PluginSettingTa
 import type { App, Editor, EditorPosition, SettingDefinitionItem } from 'obsidian';
 
 import { DEFAULT_TARGET, LANGUAGES, SOURCE_LANGUAGES, languageName, matchLocale } from './src/languages.ts';
-import { PROVIDERS, TranslateError } from './src/providers.ts';
+import { PROVIDERS, PROVIDER_NAMES, TranslateError } from './src/providers.ts';
 import type { Http, ProviderId } from './src/providers.ts';
 import { Translator, translateDocument } from './src/translator.ts';
 import type { ProviderSettings, TranslatedDocument } from './src/translator.ts';
+import { t } from './src/i18n.ts';
 import { moreDefinitions, renderMore } from './src/more-link.ts';
 
 /** The part of moment this plugin uses, typed here: the directory's review has no types for `moment`. */
@@ -14,9 +15,9 @@ const appLocale = (): string => (moment as unknown as { locale(): string }).loca
 type SelectionAction = 'popup' | 'replace' | 'below';
 
 const SELECTION_ACTIONS: Record<SelectionAction, string> = {
-  popup: 'Show it in a window',
-  replace: 'Replace the selection',
-  below: 'Insert it below',
+  popup: t('action.popup'),
+  replace: t('action.replace'),
+  below: t('action.below'),
 };
 
 interface QuickTranslateSettings {
@@ -46,21 +47,15 @@ const DEFAULT_SETTINGS: QuickTranslateSettings = {
 
 /** Names and descriptions shared by the declarative settings tab and the older `display()`. */
 const TEXT = {
-  provider: {
-    name: 'Translation service',
-    desc: 'Google Translate needs no account but uses an unofficial web address that Google can change. DeepL needs your own key. MyMemory needs nothing and allows a limited amount of text a day. Your text is sent to the service you pick.',
-  },
-  target: { name: 'Translate into', desc: 'The language the translation comes out in. Each command also has a version that asks.' },
-  source: { name: 'Translate from', desc: 'Leave on detect unless the service guesses the wrong language.' },
-  fallback: {
-    name: 'Retry with MyMemory',
-    desc: 'When the service you picked is down or refuses a request, send that text to MyMemory instead. Turn off to send text only to the service you picked. A wrong DeepL key is never retried elsewhere.',
-  },
-  deeplSecret: { name: 'DeepL key', desc: 'Stored in Obsidian’s secret storage, not in this plugin’s settings file. Free keys end in :fx.' },
-  email: { name: 'MyMemory email', desc: 'Optional. MyMemory allows more text a day when it knows an address. It is sent with each request.' },
-  selectionAction: { name: 'Translate selection', desc: 'What the command does with the translation. The window lets you copy it or choose another language first.' },
-  folder: { name: 'Translated notes folder', desc: 'New notes are created here. Empty puts each one beside its original.' },
-  openTranslatedNote: { name: 'Open the translated note', desc: 'Open a note in a new tab when it is made.' },
+  provider: { name: t('setting.provider.name'), desc: t('setting.provider.desc') },
+  target: { name: t('setting.target.name'), desc: t('setting.target.desc') },
+  source: { name: t('setting.source.name'), desc: t('setting.source.desc') },
+  fallback: { name: t('setting.fallback.name'), desc: t('setting.fallback.desc') },
+  deeplSecret: { name: t('setting.deeplSecret.name'), desc: t('setting.deeplSecret.desc') },
+  email: { name: t('setting.email.name'), desc: t('setting.email.desc') },
+  selectionAction: { name: t('setting.selectionAction.name'), desc: t('setting.selectionAction.desc') },
+  folder: { name: t('setting.folder.name'), desc: t('setting.folder.desc') },
+  openTranslatedNote: { name: t('setting.openTranslatedNote.name'), desc: t('setting.openTranslatedNote.desc') },
 } as const;
 
 /** The text a command works on, and the exact range it sits in. */
@@ -103,37 +98,37 @@ export default class QuickTranslatePlugin extends Plugin {
 
     this.addCommand({
       id: 'translate-selection',
-      name: 'Translate selection',
+      name: t('command.translateSelection'),
       icon: 'languages',
       editorCallback: (editor) => void this.translateSelection(editor, this.settings.target),
     });
     this.addCommand({
       id: 'translate-selection-to',
-      name: 'Translate selection into…',
+      name: t('command.translateSelectionTo'),
       icon: 'languages',
       editorCallback: (editor) => this.pickLanguage((code) => void this.translateSelection(editor, code)),
     });
     this.addCommand({
       id: 'translate-selection-replace',
-      name: 'Translate selection and replace it',
+      name: t('command.translateSelectionReplace'),
       icon: 'replace',
       editorCallback: (editor) => void this.translateSelection(editor, this.settings.target, 'replace'),
     });
     this.addCommand({
       id: 'translate-selection-below',
-      name: 'Translate selection and insert it below',
+      name: t('command.translateSelectionBelow'),
       icon: 'arrow-down-to-line',
       editorCallback: (editor) => void this.translateSelection(editor, this.settings.target, 'below'),
     });
     this.addCommand({
       id: 'translate-note',
-      name: 'Translate note into a new note',
+      name: t('command.translateNote'),
       icon: 'file-output',
       checkCallback: (checking) => this.noteCommand(checking, this.settings.target),
     });
     this.addCommand({
       id: 'translate-note-to',
-      name: 'Translate note into a new note in…',
+      name: t('command.translateNoteTo'),
       icon: 'file-output',
       checkCallback: (checking) => {
         const file = this.app.workspace.getActiveFile();
@@ -149,14 +144,14 @@ export default class QuickTranslatePlugin extends Plugin {
         const target = languageName(this.settings.target);
         menu.addItem((item) =>
           item
-            .setTitle(`Translate selection into ${target}`)
+            .setTitle(t('menu.selectionInto', { language: target }))
             .setIcon('languages')
             .setSection('selection')
             .onClick(() => void this.translateSelection(editor, this.settings.target)),
         );
         menu.addItem((item) =>
           item
-            .setTitle('Translate selection into…')
+            .setTitle(t('command.translateSelectionTo'))
             .setIcon('languages')
             .setSection('selection')
             .onClick(() => this.pickLanguage((code) => void this.translateSelection(editor, code))),
@@ -168,7 +163,7 @@ export default class QuickTranslatePlugin extends Plugin {
         if (!(file instanceof TFile) || file.extension !== 'md') return;
         menu.addItem((item) =>
           item
-            .setTitle(`Translate note into ${languageName(this.settings.target)}`)
+            .setTitle(t('menu.noteInto', { language: languageName(this.settings.target) }))
             .setIcon('file-output')
             .setSection('action')
             .onClick(() => void this.translateNote(file, this.settings.target)),
@@ -207,12 +202,12 @@ export default class QuickTranslatePlugin extends Plugin {
     if (error instanceof TranslateError) new Notice(error.message);
     else {
       console.error('Quick Translate:', error);
-      new Notice('The translation failed.');
+      new Notice(t('notice.failed'));
     }
   }
 
   private noteFallback(result: { fellBack?: string }) {
-    if (result.fellBack) new Notice(`${result.fellBack} Used MyMemory for this one.`);
+    if (result.fellBack) new Notice(t('notice.usedMyMemory', { reason: result.fellBack }));
   }
 
   // --- Selections -----------------------------------------------------------------------------------------------
@@ -227,7 +222,7 @@ export default class QuickTranslatePlugin extends Plugin {
     const to = editor.getCursor('to');
     const raw = editor.getRange(from, to);
     if (!raw.trim()) {
-      new Notice('Select the text to translate first.');
+      new Notice(t('notice.selectFirst'));
       return;
     }
     const selection: Selection = { from, to, raw };
@@ -235,11 +230,11 @@ export default class QuickTranslatePlugin extends Plugin {
       new TranslationModal(this.app, this, selection, editor, target).open();
       return;
     }
-    const wait = new Notice('Translating…', 0);
+    const wait = new Notice(t('notice.translating'), 0);
     try {
       const result = await this.translate(raw, target);
       if (!result.sent) {
-        new Notice('There is no text to translate in the selection.');
+        new Notice(t('notice.noTextSelection'));
         return;
       }
       this.noteFallback(result);
@@ -254,7 +249,7 @@ export default class QuickTranslatePlugin extends Plugin {
   /** Puts a translation into the note, in one transaction, only if the selected text is still there. */
   apply(editor: Editor, selection: Selection, text: string, action: 'replace' | 'below'): boolean {
     if (editor.getRange(selection.from, selection.to) !== selection.raw) {
-      new Notice('The text changed while it was being translated. Select it again.');
+      new Notice(t('notice.changed'));
       return false;
     }
     if (action === 'replace') {
@@ -285,25 +280,25 @@ export default class QuickTranslatePlugin extends Plugin {
   /** Writes the translation of a note beside it (or in the folder of the settings) and opens it. */
   async translateNote(file: TFile, target: string): Promise<TFile | null> {
     if (this.busy.has(file.path)) {
-      new Notice(`“${file.basename}” is already being translated.`);
+      new Notice(t('notice.alreadyBusy', { name: file.basename }));
       return null;
     }
     this.busy.add(file.path);
-    const wait = new Notice(`Translating “${file.basename}”…`, 0);
+    const wait = new Notice(t('notice.translatingNote', { name: file.basename }), 0);
     try {
       const source = await this.readNote(file);
-      const result = await this.translate(source, target, (done, total) => wait.setMessage(`Translating “${file.basename}”… ${done} of ${total}`));
+      const result = await this.translate(source, target, (done, total) => wait.setMessage(t('notice.progress', { name: file.basename, done, total })));
       if (!result.sent) {
-        new Notice('There is no text to translate in this note.');
+        new Notice(t('notice.noTextNote'));
         return null;
       }
       if (result.detected === target) {
-        new Notice(`This note already seems to be in ${languageName(target)}. Choose another language with “Translate note into a new note in…”.`);
+        new Notice(t('notice.alreadyInLanguage', { language: languageName(target), command: t('command.translateNoteTo') }));
         return null;
       }
       this.noteFallback(result);
       const created = await this.createTranslation(file, target, result.text);
-      new Notice(`Translated into ${languageName(target)}: “${created.basename}”.`);
+      new Notice(t('notice.translated', { language: languageName(target), name: created.basename }));
       if (this.settings.openTranslatedNote) await this.app.workspace.getLeaf('tab').openFile(created);
       return created;
     } catch (error) {
@@ -332,7 +327,7 @@ class LanguageModal extends FuzzySuggestModal<string> {
   constructor(app: App, current: string, onPick: (code: string) => void) {
     super(app);
     this.onPick = onPick;
-    this.setPlaceholder(`Translate into… (now ${languageName(current)})`);
+    this.setPlaceholder(t('picker.placeholder', { language: languageName(current) }));
   }
 
   getItems(): string[] {
@@ -372,11 +367,11 @@ class TranslationModal extends Modal {
     const { contentEl } = this;
     contentEl.empty();
     contentEl.addClass('quick-translate-modal');
-    this.setTitle('Translation');
+    this.setTitle(t('modal.title'));
 
     const bar = contentEl.createDiv({ cls: 'quick-translate-bar' });
     this.statusEl = bar.createDiv({ cls: 'quick-translate-status' });
-    const select = bar.createEl('select', { cls: 'dropdown', attr: { 'aria-label': 'Translate into' } });
+    const select = bar.createEl('select', { cls: 'dropdown', attr: { 'aria-label': t('modal.translateInto') } });
     for (const [code, name] of Object.entries(LANGUAGES)) select.createEl('option', { value: code, text: name });
     select.value = this.language;
     select.addEventListener('change', () => {
@@ -389,16 +384,16 @@ class TranslationModal extends Modal {
 
     const row = contentEl.createDiv({ cls: 'modal-button-container' });
     this.buttons = [
-      this.button(row, 'Copy', false, () => {
+      this.button(row, t('modal.copy'), false, () => {
         navigator.clipboard.writeText(this.result).then(
-          () => new Notice('Copied.'),
-          () => new Notice('Could not copy. Select the text and copy it.'),
+          () => new Notice(t('notice.copied')),
+          () => new Notice(t('notice.copyFailed')),
         );
       }),
-      this.button(row, 'Insert below', false, () => {
+      this.button(row, t('modal.insertBelow'), false, () => {
         if (this.plugin.apply(this.source, this.range, this.result, 'below')) this.close();
       }),
-      this.button(row, 'Replace selection', true, () => {
+      this.button(row, t('modal.replace'), true, () => {
         if (this.plugin.apply(this.source, this.range, this.result, 'replace')) this.close();
       }),
     ];
@@ -425,22 +420,22 @@ class TranslationModal extends Modal {
   private async run(): Promise<void> {
     const ticket = ++this.token;
     this.result = '';
-    this.show(`Translating into ${languageName(this.language)}…`, '', false);
+    this.show(t('modal.translatingInto', { language: languageName(this.language) }), '', false);
     try {
       const got = await this.plugin.translate(this.range.raw, this.language);
       if (ticket !== this.token) return;
       if (!got.sent) {
-        this.show('', 'There is no text to translate in the selection.', false);
+        this.show('', t('notice.noTextSelection'), false);
         return;
       }
       this.result = got.text;
-      const from = got.detected ? `From ${languageName(got.detected)} · ` : '';
-      const via = got.fellBack ? ' (MyMemory, the first service failed)' : '';
-      this.show(`${from}${PROVIDERS[got.provider].split(' (')[0]}${via}`, got.text, true);
+      const from = got.detected ? t('modal.from', { language: languageName(got.detected) }) : '';
+      const via = got.fellBack ? t('modal.viaMyMemory') : '';
+      this.show(`${from}${PROVIDER_NAMES[got.provider]}${via}`, got.text, true);
     } catch (error) {
       if (ticket !== this.token) return;
       if (!(error instanceof TranslateError)) console.error('Quick Translate:', error);
-      this.show('', error instanceof TranslateError ? error.message : 'The translation failed.', false);
+      this.show('', error instanceof TranslateError ? error.message : t('notice.failed'), false);
     }
   }
 }
@@ -463,7 +458,7 @@ class QuickTranslateSettingTab extends PluginSettingTab {
     return [
       {
         type: 'group',
-        heading: 'Translation',
+        heading: t('heading.translation'),
         items: [
           { ...TEXT.provider, control: { type: 'dropdown', key: 'provider', options: PROVIDERS, defaultValue: DEFAULT_SETTINGS.provider } },
           { ...TEXT.target, control: { type: 'dropdown', key: 'target', options: LANGUAGES, defaultValue: DEFAULT_SETTINGS.target } },
@@ -473,7 +468,7 @@ class QuickTranslateSettingTab extends PluginSettingTab {
       },
       {
         type: 'group',
-        heading: 'Accounts',
+        heading: t('heading.accounts'),
         items: [
           { ...TEXT.deeplSecret, control: { type: 'secret', key: 'deeplSecret' } },
           { ...TEXT.email, control: { type: 'text', key: 'email', placeholder: 'you@example.com' } },
@@ -481,7 +476,7 @@ class QuickTranslateSettingTab extends PluginSettingTab {
       },
       {
         type: 'group',
-        heading: 'Results',
+        heading: t('heading.results'),
         items: [
           { ...TEXT.selectionAction, control: { type: 'dropdown', key: 'selectionAction', options: SELECTION_ACTIONS, defaultValue: 'popup' } },
           { ...TEXT.folder, control: { type: 'folder', key: 'folder', placeholder: 'Translations' } },
@@ -506,18 +501,18 @@ class QuickTranslateSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     const s = this.plugin.settings;
     containerEl.empty();
-    new Setting(containerEl).setName('Translation').setHeading();
+    new Setting(containerEl).setName(t('heading.translation')).setHeading();
     this.dropdown('provider', TEXT.provider, PROVIDERS);
     this.dropdown('target', TEXT.target, LANGUAGES);
     this.dropdown('source', TEXT.source, SOURCE_LANGUAGES);
     this.toggle('fallback', TEXT.fallback);
-    new Setting(containerEl).setName('Accounts').setHeading();
+    new Setting(containerEl).setName(t('heading.accounts')).setHeading();
     new Setting(containerEl)
       .setName(TEXT.deeplSecret.name)
       .setDesc(TEXT.deeplSecret.desc)
       .addComponent((el) => new SecretComponent(this.app, el).setValue(s.deeplSecret).onChange((v) => this.setControlValue('deeplSecret', v ?? '')));
     this.text('email', TEXT.email);
-    new Setting(containerEl).setName('Results').setHeading();
+    new Setting(containerEl).setName(t('heading.results')).setHeading();
     this.dropdown('selectionAction', TEXT.selectionAction, SELECTION_ACTIONS);
     this.text('folder', TEXT.folder);
     this.toggle('openTranslatedNote', TEXT.openTranslatedNote);
