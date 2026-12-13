@@ -6,6 +6,8 @@ Quick Translate is a successor to [Translate](https://github.com/fevol/obsidian-
 
 ![Quick Translate window with the translation and Replace selection](https://raw.githubusercontent.com/perezamadorluisenrique-gif/quick-translate/main/docs/screenshot.png)
 
+**Interface languages:** English, 简体中文, 日本語, 한국어, Español, Deutsch, Français, Português (Brasil) and Русский, following Obsidian's language setting. A translation that reads wrong? [Open an issue](https://github.com/perezamadorluisenrique-gif/quick-translate/issues/new/choose) with the text and what it should say.
+
 ## What it does
 
 - **Translate selection** shows the translation in a small window: pick another language there and it translates again, then **Copy**, **Insert below** or **Replace selection**. Two more commands skip the window: **Translate selection and replace it** and **Translate selection and insert it below**. In the settings you choose what plain **Translate selection** does. The right-click menu has **Translate selection into [language]** and **Translate selection into…**.

@@ -1,3 +1,4 @@
+import { t } from './i18n.ts';
 import { translateMarkdown } from './document.ts';
 import { deepL, google, myMemory, TranslateError } from './providers.ts';
 import type { Batch, Http, Languages, Provider, ProviderId } from './providers.ts';
@@ -54,7 +55,7 @@ export class Translator {
       try {
         const got = await provider.translate(texts, languages, this.http);
         if (got.texts.length !== texts.length || got.texts.some((t, i) => !t.trim() && texts[i].trim())) {
-          throw new TranslateError('bad-response', 'The translation came back incomplete.');
+          throw new TranslateError('bad-response', t('error.incomplete'));
         }
         return got;
       } catch (error) {
@@ -91,7 +92,7 @@ export class Translator {
       try {
         got = await this.run(providerFor(provider, settings), chunk, languages);
       } catch (error) {
-        const reason = error instanceof TranslateError ? error : new TranslateError('bad-response', 'The translation failed.');
+        const reason = error instanceof TranslateError ? error : new TranslateError('bad-response', t('notice.failed'));
         // A wrong key is the user's to fix: do not quietly send their text somewhere else.
         if (provider === 'mymemory' || !settings.fallback || reason.kind === 'auth') throw reason;
         fellBack = reason.message;
