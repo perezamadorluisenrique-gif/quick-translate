@@ -6,3 +6,6 @@ export const PICKS: readonly MorePick[] = [
 	{ id: "word-lookup", name: "Word Lookup", desc: "Dictionary sidebar with definitions and synonyms." },
 	{ id: "section-numbering", name: "Section Numbering", desc: "Number headings as an outline, links stay intact." },
 ];
+
+/** The page of the last row of the settings block (Pro page or shop), or null for none. */
+export const PRO_PAGE: string | null = 'https://plugins.bolsterfy.com/obsidian-plugins?ref=more-quick-translate';

@@ -1,9 +1,9 @@
 {
   "id": "quick-translate",
   "name": "Quick Translate",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "minAppVersion": "1.11.4",
-  "description": "Translate the selection or a whole note into another language with no account, keeping links, code and front matter untouched.",
+  "description": "Select text, right-click, Translate selection. No account needed. Links, bold, code and tables come back intact, and you can replace the text, insert it below, or translate a whole note into a new one. Google Translate, DeepL or MyMemory.",
   "author": "Siulved54",
   "authorUrl": "https://github.com/perezamadorluisenrique-gif",
   "isDesktopOnly": false
